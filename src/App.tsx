@@ -37,7 +37,7 @@ export default function App() {
       case 'cake':
         return <CakeScreen onNext={() => goTo('memories')} />;
       case 'memories':
-        return <MemoriesScreen />;
+        return <MemoriesScreen onNext={() => goTo('letter')} />;
       case 'letter':
         return <LetterScreen />;
       case 'gift':

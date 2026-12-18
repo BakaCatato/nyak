@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { RotateCcw, Sparkles } from 'lucide-react';
+import { Mic, MicOff, RotateCcw, Sparkles } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import BirthdayCake from '../components/BirthdayCake';
+import BirthdayCake, { type CandleState } from '../components/BirthdayCake';
 import { RECIPIENT_NAME } from '../config';
+import { useBlowMic } from '../hooks/useBlowMic';
 
 const CONFETTI_COLORS = ['#ffd166', '#ffea00', '#c084fc', '#a855f7', '#f8f4ff'];
+const BLOW_ANIMATION_MS = 420;
 
 /** "PATTY" -> "Patty" */
 const displayName = RECIPIENT_NAME
@@ -24,22 +26,57 @@ function celebrate() {
 const ease = [0.22, 1, 0.36, 1] as const;
 
 export default function CakeScreen({ onNext }: { onNext: () => void }) {
-  const [lit, setLit] = useState(true);
+  const [candleState, setCandleState] = useState<CandleState>('lit');
+  const [blowDirection, setBlowDirection] = useState<-1 | 1>(1);
+  const blowTimerRef = useRef<number | null>(null);
 
-  const blowOut = useCallback(() => {
-    if (!lit) return;
-    setLit(false);
-    setTimeout(celebrate, 350);
-  }, [lit]);
+  const clearBlowTimer = useCallback(() => {
+    if (blowTimerRef.current !== null) {
+      window.clearTimeout(blowTimerRef.current);
+      blowTimerRef.current = null;
+    }
+  }, []);
 
-  useEffect(() => () => confetti.reset(), []);
+  const blowOutRef = useRef<(direction?: -1 | 1) => void>(() => {});
+  const mic = useBlowMic({ onBlow: () => blowOutRef.current(1) });
+
+  const blowOut = useCallback(
+    (direction: -1 | 1 = 1) => {
+      if (candleState !== 'lit') return;
+      mic.stop();
+      setBlowDirection(direction);
+      setCandleState('blowing');
+      clearBlowTimer();
+      blowTimerRef.current = window.setTimeout(() => {
+        setCandleState('blown');
+        celebrate();
+      }, BLOW_ANIMATION_MS);
+    },
+    [candleState, mic, clearBlowTimer],
+  );
+  blowOutRef.current = blowOut;
+
+  const relight = useCallback(() => {
+    clearBlowTimer();
+    mic.stop();
+    setCandleState('lit');
+  }, [clearBlowTimer, mic]);
+
+  useEffect(() => {
+    return () => {
+      clearBlowTimer();
+      confetti.reset();
+    };
+  }, [clearBlowTimer]);
+
+  const isBlown = candleState === 'blown';
 
   return (
     <div className="flex flex-1 flex-col items-center justify-between px-7 pt-14 pb-6 text-center">
       {/* Heading */}
       <div className="min-h-[7.5rem]">
         <AnimatePresence mode="wait">
-          {lit ? (
+          {!isBlown ? (
             <motion.div
               key="wish"
               initial={{ opacity: 0, y: 14 }}
@@ -60,7 +97,7 @@ export default function CakeScreen({ onNext }: { onNext: () => void }) {
               key="celebrate"
               initial={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
               animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              transition={{ duration: 0.9, delay: 0.5, ease }}
+              transition={{ duration: 0.9, delay: 0.4, ease }}
             >
               <h1 className="font-display text-[2rem] leading-tight text-cream">
                 Happy Birthday,
@@ -82,20 +119,77 @@ export default function CakeScreen({ onNext }: { onNext: () => void }) {
         transition={{ duration: 0.9, delay: 0.15, ease }}
         className="my-4"
       >
-        <BirthdayCake lit={lit} onBlowOut={blowOut} />
+        <BirthdayCake state={candleState} blowDirection={blowDirection} onBlowOut={blowOut} />
       </motion.div>
 
-      {/* Actions */}
-      <div className="flex min-h-[6.5rem] flex-col items-center gap-3">
-        <AnimatePresence>
-          {!lit && (
+      {/* Actions / Optional Mic */}
+      <div className="flex min-h-[6.5rem] flex-col items-center justify-center gap-3">
+        <AnimatePresence mode="wait">
+          {candleState === 'lit' && (
+            <motion.div
+              key="mic-controls"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.35, ease }}
+              className="flex flex-col items-center gap-2"
+            >
+              {mic.status === 'idle' && (
+                <button
+                  type="button"
+                  onClick={mic.start}
+                  className="glass flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-lavender/85 transition-colors hover:border-lantern/40 hover:text-lantern"
+                >
+                  <Mic className="h-3.5 w-3.5 text-lantern" />
+                  Enable mic to blow
+                </button>
+              )}
+
+              {mic.status === 'requesting' && (
+                <span className="text-xs text-lavender/70">Allow microphone access…</span>
+              )}
+
+              {mic.status === 'listening' && (
+                <div className="glass flex items-center gap-3 rounded-full px-4 py-2">
+                  <div className="flex h-3.5 items-end gap-0.5" aria-hidden>
+                    {[0.35, 0.65, 1, 0.65, 0.35].map((weight, i) => (
+                      <span
+                        key={i}
+                        className="w-0.5 rounded-full bg-lantern transition-all duration-75"
+                        style={{ height: `${Math.max(22, Math.min(100, mic.level * weight * 110))}%` }}
+                      />
+                    ))}
+                  </div>
+                  <span className="text-xs text-lavender/85">Listening — blow gently</span>
+                  <button
+                    type="button"
+                    onClick={() => mic.stop('idle')}
+                    aria-label="Turn off microphone"
+                    className="rounded-full p-1 text-lavender/55 transition-colors hover:text-cream"
+                  >
+                    <MicOff className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {(mic.status === 'denied' || mic.status === 'unsupported' || mic.status === 'error') && (
+                <p className="max-w-[16rem] text-xs text-lavender/60">
+                  {mic.status === 'denied'
+                    ? 'Mic access denied — tap or swipe the flame instead.'
+                    : 'Mic unavailable — tap or swipe the flame instead.'}
+                </p>
+              )}
+            </motion.div>
+          )}
+
+          {isBlown && (
             <motion.div
               key="actions"
               className="flex flex-col items-center gap-3"
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 10 }}
-              transition={{ duration: 0.7, delay: 1.1, ease }}
+              transition={{ duration: 0.7, delay: 0.9, ease }}
             >
               <motion.button
                 type="button"
@@ -109,7 +203,7 @@ export default function CakeScreen({ onNext }: { onNext: () => void }) {
               </motion.button>
               <button
                 type="button"
-                onClick={() => setLit(true)}
+                onClick={relight}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-lavender/55 transition-colors hover:text-lavender/90"
               >
                 <RotateCcw className="h-3 w-3" />

@@ -7,7 +7,7 @@ import {
   useTransform,
   type AnimationPlaybackControls,
 } from 'framer-motion';
-import { Lock, LockOpen, Sparkles } from 'lucide-react';
+import { Check, Fingerprint, Sparkles } from 'lucide-react';
 import { HOLD_DURATION_MS } from '../config';
 
 interface HoldToUnlockProps {
@@ -33,7 +33,7 @@ function buzz(pattern: number | number[]) {
 export default function HoldToUnlock({
   onUnlock,
   durationMs = HOLD_DURATION_MS,
-  label = 'Hold to unlock',
+  label = 'Hold fingerprint to unlock',
 }: HoldToUnlockProps) {
   const progress = useMotionValue(0);
   const controls = useRef<AnimationPlaybackControls | null>(null);
@@ -54,6 +54,7 @@ export default function HoldToUnlock({
   const scale = useTransform(progress, [0, 1], [1, 1.08]);
   const haloOpacity = useTransform(progress, [0, 1], [0.15, 0.9]);
   const haloScale = useTransform(progress, [0, 1], [0.9, 1.5]);
+  const fingerprintColor = useTransform(progress, [0, 0.65, 1], ['#1a0b2e', '#ffd166', '#fffbeb']);
 
   // "Haptic-style" ticks while filling (on supported devices).
   useMotionValueEvent(progress, 'change', (v) => {
@@ -102,7 +103,7 @@ export default function HoldToUnlock({
 
   useEffect(() => () => controls.current?.stop(), []);
 
-  const statusText = unlocked ? 'Unlocked ✨' : holding ? 'Keep holding…' : label;
+  const statusText = unlocked ? 'Unlocked ✨' : holding ? 'Scanning...' : label;
 
   return (
     <div className="flex flex-col items-center gap-5">
@@ -146,7 +147,7 @@ export default function HoldToUnlock({
         <motion.button
           type="button"
           aria-label={label}
-          className="glass no-callout absolute inset-[14px] flex items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-lantern/70"
+          className="glass no-callout select-none touch-none absolute inset-[14px] flex items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-lantern/70"
           style={{ boxShadow: glow, scale }}
           whileTap={{ scale: 0.96 }}
           onPointerDown={(e) => {
@@ -169,13 +170,44 @@ export default function HoldToUnlock({
           }}
           onContextMenu={(e) => e.preventDefault()}
         >
-          <div className="flex h-full w-full items-center justify-center rounded-full bg-[radial-gradient(circle_at_35%_30%,#ffea00_0%,#ffd166_45%,#ffb703_100%)] text-night-800 shadow-[inset_0_-6px_14px_rgba(160,80,0,0.35)]">
+          <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[radial-gradient(circle_at_35%_30%,#ffea00_0%,#ffd166_45%,#ffb703_100%)] shadow-[inset_0_-6px_14px_rgba(160,80,0,0.35)]">
             {unlocked ? (
-              <motion.span initial={{ scale: 0.4, rotate: -20 }} animate={{ scale: 1, rotate: 0 }}>
-                <LockOpen className="h-8 w-8" strokeWidth={2.2} />
+              <motion.span
+                initial={{ scale: 0.4, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 20 }}
+                className="text-night-800"
+              >
+                <Check className="h-9 w-9" strokeWidth={2.6} />
               </motion.span>
             ) : (
-              <Lock className="h-8 w-8" strokeWidth={2.2} />
+              <motion.div
+                style={{ color: fingerprintColor }}
+                animate={
+                  holding
+                    ? { opacity: 1, scale: 1 }
+                    : { opacity: [0.82, 1, 0.82], scale: [1, 1.04, 1] }
+                }
+                transition={
+                  holding
+                    ? { duration: 0.15 }
+                    : { duration: 2.6, repeat: Infinity, ease: 'easeInOut' }
+                }
+                className="relative flex items-center justify-center"
+              >
+                <Fingerprint className="h-10 w-10" strokeWidth={1.85} />
+              </motion.div>
+            )}
+
+            {/* Vertical biometric scan line while holding */}
+            {holding && !unlocked && (
+              <motion.div
+                aria-hidden
+                className="pointer-events-none absolute inset-x-3 h-[2px] rounded-full bg-[#fffbeb] shadow-[0_0_12px_3px_rgba(255,251,235,0.85)]"
+                initial={{ y: -36, opacity: 0 }}
+                animate={{ y: [-36, 36, -36], opacity: [0.4, 1, 0.4] }}
+                transition={{ duration: 1.15, repeat: Infinity, ease: 'easeInOut' }}
+              />
             )}
           </div>
         </motion.button>
@@ -207,7 +239,7 @@ export default function HoldToUnlock({
         key={statusText}
         initial={{ opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
-        className="text-sm font-medium tracking-[0.2em] text-lavender/80 uppercase"
+        className="select-none touch-none text-sm font-medium tracking-[0.2em] text-lavender/80 uppercase"
         aria-live="polite"
       >
         {statusText}
