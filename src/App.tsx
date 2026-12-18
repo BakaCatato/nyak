@@ -35,7 +35,7 @@ export default function App() {
       case 'gate':
         return <GateScreen onUnlock={() => goTo('cake')} />;
       case 'cake':
-        return <CakeScreen />;
+        return <CakeScreen onNext={() => goTo('memories')} />;
       case 'memories':
         return <MemoriesScreen />;
       case 'letter':
