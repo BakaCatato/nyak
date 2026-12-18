@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { AnimatePresence, motion, type Variants } from 'framer-motion';
 import LanternBackground from './components/LanternBackground';
+import MusicToggle from './components/MusicToggle';
 import PhoneFrame from './components/PhoneFrame';
 import ScreenNav from './components/ScreenNav';
 import { SCREEN_ORDER, type Screen } from './config';
@@ -39,15 +40,16 @@ export default function App() {
       case 'memories':
         return <MemoriesScreen onNext={() => goTo('letter')} />;
       case 'letter':
-        return <LetterScreen />;
+        return <LetterScreen onNext={() => goTo('gift')} />;
       case 'gift':
-        return <GiftScreen />;
+        return <GiftScreen onRestart={() => goTo('gate')} />;
     }
   };
 
   return (
     <PhoneFrame>
       <LanternBackground />
+      <MusicToggle />
 
       <AnimatePresence mode="wait" custom={direction} initial={false}>
         <motion.section

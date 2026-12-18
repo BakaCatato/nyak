@@ -59,3 +59,21 @@
   user-select: none;
   touch-action: none;
 }
+
+.letter-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(124, 92, 158, 0.35) transparent;
+}
+
+.letter-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.letter-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.letter-scroll::-webkit-scrollbar-thumb {
+  background: rgba(124, 92, 158, 0.32);
+  border-radius: 9999px;
+}
